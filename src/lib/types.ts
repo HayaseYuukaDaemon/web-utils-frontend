@@ -1,7 +1,7 @@
 export enum SourceID {
-  jmcomic,
-  hitomi,
-  nhentai,
+  jmcomic = "jmcomic",
+  hitomi = "hitomi",
+  nhentai = "nhentai",
 }
 
 export interface ComicTag {

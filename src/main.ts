@@ -22,6 +22,18 @@ export function getAuthToken(){
 
 export { getReverseProxy } from './lib/reverse-proxy'
 
+export interface DMBConfigs {
+    host: string,
+    token: string,
+}
+
+export function getDMBConfigs(): DMBConfigs {
+    return {
+        host: localStorage.getItem('dmb_host') || '', 
+        token: localStorage.getItem('dmb_token') || ''
+    }
+}
+
 export async function authFetch(
     path: string,
     init: RequestInit = {},
