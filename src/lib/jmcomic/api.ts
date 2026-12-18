@@ -12,6 +12,7 @@ const apiDomains = [
   'www.cdngwc.club',
   'www.cdnutc.me',
 ]
+const templateProxy = 'https://reverse.speedtest.hayaseyuuka.date/'
 
 function request<T>(
   path: '/album' | '/chapter' | '/chapter_view_template',
@@ -42,14 +43,27 @@ function request<T>(
       url.searchParams.set('v', timestamp)
     }
 
-    const response = await fetch(url, {
-      signal,
-      credentials: 'omit',
-      headers: {
-        token: md5Hex(timestamp + secret),
-        tokenparam: `${timestamp},${options.appVersion ?? APP_VERSION}`,
-      },
-    })
+    const headers = {
+      token: md5Hex(timestamp + secret),
+      tokenparam: `${timestamp},${options.appVersion ?? APP_VERSION}`,
+    }
+    let response: Response
+    try {
+      response = await fetch(url, { signal, credentials: 'omit', headers })
+    } catch (cause) {
+      signal.throwIfAborted()
+      // 浏览器用 TypeError 同时表示 CORS 拦截和网络故障。仅模板直连失败时尝试反代。
+      if (!template || !(cause instanceof TypeError)) throw cause
+      response = await fetch(templateProxy, {
+        method: 'POST',
+        signal,
+        credentials: 'omit',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: url.href, headers }),
+      })
+      if (!response.ok) throw new Error(`${path} 反代 HTTP ${response.status}`, { cause })
+    }
     if (!response.ok) throw new Error(`${path} HTTP ${response.status}`)
     return parse(response, timestamp)
   })

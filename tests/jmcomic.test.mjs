@@ -175,6 +175,79 @@ test('使用实际章节 ID 获取模板，缺少 scramble_id 时只重试模板
   assert.deepEqual(chapter.raw, raw)
 })
 
+test('模板直连被拦截后，Worker 复用完整 URL、上游请求头和取消信号', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.pathname === '/chapter') return Response.json({ code: 200, data: { id: 67 } })
+    if (url.pathname === '/chapter_view_template') throw new TypeError('Failed to fetch')
+    return new Response('var scramble_id = 123;')
+  })
+  const chapter = await getChapter(66, { ...options, appVersion: 'test-version' })
+  assert.equal(chapter.scrambleId, 123)
+  assert.equal(fetch.mock.callCount(), 3)
+  const [url, direct] = fetch.mock.calls[1].arguments
+  const [worker, proxy] = fetch.mock.calls[2].arguments
+  assert.equal(url.searchParams.get('id'), '67')
+  assert.equal(String(worker), 'https://reverse.speedtest.hayaseyuuka.date/')
+  assert.equal(proxy.method, 'POST')
+  assert.equal(proxy.credentials, 'omit')
+  assert.equal(proxy.redirect, 'error')
+  assert.equal(proxy.signal, direct.signal)
+  assert.deepEqual(proxy.headers, { 'Content-Type': 'application/json' })
+  assert.deepEqual(JSON.parse(proxy.body), { url: url.href, headers: direct.headers })
+})
+
+test('模板反代失败后直连下一域名，后续 API 请求优先使用成功域名', async (t) => {
+  const api = { ...options, apiDomains: ['blocked.test', 'direct.test'] }
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (init.method === 'POST') {
+      calls.push('proxy')
+      return new Response('Domain not allowed', { status: 403 })
+    }
+    calls.push(url.hostname + url.pathname)
+    if (url.pathname !== '/chapter_view_template') return Response.json({ code: 200, data: {} })
+    if (url.hostname === 'blocked.test') throw new TypeError('NetworkError')
+    return new Response('var scramble_id = 98;')
+  })
+  assert.equal((await getChapter(42, api)).scrambleId, 98)
+  await getAlbum(42, api)
+  assert.deepEqual(calls, [
+    'blocked.test/chapter',
+    'blocked.test/chapter_view_template',
+    'proxy',
+    'direct.test/chapter_view_template',
+    'direct.test/album',
+  ])
+})
+
+test('模板直连收到 HTTP 错误或读取响应体失败时不反代', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.pathname === '/chapter') return Response.json({ code: 200, data: {} })
+    if (url.hostname === 'one.test') return new Response(null, { status: 503 })
+    return {
+      ok: true,
+      text: async () => {
+        throw new TypeError('response interrupted')
+      },
+    }
+  })
+  await assert.rejects(getChapter(42, options), AggregateError)
+  assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('模板直连取消时即使 fetch 抛出 TypeError 也不会请求 Worker', async (t) => {
+  const controller = new AbortController()
+  const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.pathname === '/chapter') return Response.json({ code: 200, data: {} })
+    controller.abort()
+    throw new TypeError('Failed to fetch')
+  })
+  await assert.rejects(getChapter(42, { ...options, signal: controller.signal }), {
+    name: 'AbortError',
+  })
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
 test('所有域名失败时保留各域名的 HTTP 或业务错误', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) =>
     url.hostname === 'one.test'
@@ -247,6 +320,8 @@ test('网络失败才提示检查 Header Editor，错误参数在请求前被拒
   await assert.rejects(getChapter('bad-id', options), /ID/)
   assert.equal(fetch.mock.callCount(), 0)
   await assert.rejects(getAlbum(42, options), /Header Editor/)
+  await assert.rejects(getChapter(42, options), /Header Editor/)
+  assert.equal(fetch.mock.callCount(), 4)
 })
 
 test('调用方取消后停止重试，已经取消的请求不访问网络', async (t) => {

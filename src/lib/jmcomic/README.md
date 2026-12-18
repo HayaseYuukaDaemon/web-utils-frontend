@@ -4,7 +4,7 @@
 
 ## 读取第一章的第一页
 
-浏览器需预先配置好 Header Editor。库入口提供 `getAlbum(id, options?)` 和 `getChapter(id, options?)`，默认使用 [constants.ts](./constants.ts) 中与 DMB 一致的协议参数。
+库入口提供 `getAlbum(id, options?)` 和 `getChapter(id, options?)`，默认使用 [constants.ts](./constants.ts) 中与 DMB 一致的协议参数。
 
 ```ts
 import { getAlbum } from '@/lib/jmcomic'
@@ -49,6 +49,12 @@ export async function openChapter(id: string) {
 ```
 
 `page.getBlob(signal?)` 下载重排前的原始图片文件，返回 `Promise<Blob>`。读取 Blob 需要 CDN 允许跨域。下载失败或响应为空时自动切换到下一个 CDN，取消请求会立即停止重试。`page.draw(source, canvas)` 同步绘制已解码的图片，不重复下载。
+
+## 章节模板的跨域回退
+
+`getChapter()` 优先直连 `/chapter_view_template`。如果浏览器因 CORS 拦截而拒绝请求，库会将完整模板 URL（含章节 ID）和上游请求头 `token`、`tokenparam` 通过 JSON POST 发给 [反代 Worker](https://reverse.speedtest.hayaseyuuka.date/)。Worker 只允许白名单内的目标域名。反代可用时，读取模板无需配置 Header Editor。
+
+浏览器也会把部分网络故障报告为 `TypeError`，因此这类直连失败同样会触发回退。每个域名最多尝试一次反代，与直连共用超时和取消信号。收到 HTTP 错误、解析失败或超时时仍按原有顺序换域名，主动取消会立即停止。作品、章节数据和图片请求均保持直连。
 
 ## 请求配置
 
