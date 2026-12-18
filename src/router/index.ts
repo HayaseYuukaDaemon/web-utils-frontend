@@ -33,6 +33,10 @@ const router = createRouter({
       name: 'jmviewer',
       component: () => import('../views/JMViewer.vue')
     },{
+      path: '/hitomi/search',
+      name: 'hitomisearch',
+      component: () => import('../views/HitomiSearch.vue')
+    },{
       path: '/hitomi/resolver',
       name: 'hitomiresolver',
       component: () => import('../views/HitomiResolver.vue')

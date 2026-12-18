@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
-    "test:hitomi": "node --test tests/hitomi.test.mjs",
+    "test:hitomi": "node --test tests/hitomi.test.mjs tests/hitomi-search.test.mjs",
     "test:jmcomic": "node --test tests/jmcomic.test.mjs",
     "lint": "run-s \"lint:*\"",
     "lint:oxlint": "oxlint . --fix",
