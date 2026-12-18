@@ -1,9 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watchEffect, watchPostEffect } from 'vue'
+import {
+  computed,
+  ref,
+  useTemplateRef,
+  watchEffect,
+  watchPostEffect,
+  type ObjectDirective,
+} from 'vue'
 import { NButton, NCard, NFlex, NImage, NImageGroup, NTabPane, NTabs, NTag, NThing } from 'naive-ui'
 import { SourceID, type CatalogEntry, type Comic } from '@/lib/types'
 
-const props = defineProps<{ comic: Comic }>()
+const props = defineProps<{
+  comic: Comic
+  /** 需要自行请求图片时，在预览项接近可视区时填入对应的 URL。 */
+  requestPreview?: (index: number) => void
+}>()
 const emit = defineEmits<{
   view: []
   selectChapter: [entry: CatalogEntry]
@@ -12,6 +23,25 @@ const emit = defineEmits<{
 
 const coverHost = useTemplateRef('coverHost')
 const previewObserver = { root: document, rootMargin: '200px' }
+const observer =
+  props.requestPreview &&
+  new IntersectionObserver((entries, self) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue
+      self.unobserve(target)
+      props.requestPreview?.(Number(target.getAttribute('data-preview-index')))
+    }
+  }, previewObserver)
+const vPreview: ObjectDirective<HTMLElement, number> = {
+  mounted(el, { value }) {
+    if (!observer) return
+    el.dataset.previewIndex = String(value)
+    observer.observe(el)
+  },
+  unmounted(el) {
+    observer?.unobserve(el)
+  },
+}
 const reversed = defineModel<boolean>('reversed', { default: false })
 const tab = ref('catalog')
 
@@ -101,14 +131,15 @@ watchEffect(() => {
             <NImage
               v-for="(src, i) in comic.previews"
               :key="i"
+              v-preview="i"
               :src="src"
               :preview-disabled="!src"
               :alt="`预览图 ${i + 1}`"
               :width="108"
               :height="144"
               object-fit="contain"
-              lazy
-              :intersection-observer-options="previewObserver"
+              :lazy="!requestPreview"
+              :intersection-observer-options="requestPreview ? undefined : previewObserver"
               @error="emit('previewError', src)"
             />
           </NFlex>

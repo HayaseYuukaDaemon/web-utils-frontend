@@ -3,7 +3,10 @@ import { createRouter, createWebHistory } from 'vue-router'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   scrollBehavior(to, from, savedPosition) {
-    if (to.name === 'jmresolver' && from.name === 'jmviewer') return savedPosition ?? { top: 0 }
+    if (
+      (to.name === 'jmresolver' && from.name === 'jmviewer') ||
+      (to.name === 'hitomiresolver' && from.name === 'hitomiviewer')
+    ) return savedPosition ?? { top: 0 }
   },
   routes: [{
       path: '/vault',
@@ -29,6 +32,14 @@ const router = createRouter({
       path: '/jmcomic/viewer',
       name: 'jmviewer',
       component: () => import('../views/JMViewer.vue')
+    },{
+      path: '/hitomi/resolver',
+      name: 'hitomiresolver',
+      component: () => import('../views/HitomiResolver.vue')
+    },{
+      path: '/hitomi/viewer',
+      name: 'hitomiviewer',
+      component: () => import('../views/HitomiViewer.vue')
     }
   ],
 })
