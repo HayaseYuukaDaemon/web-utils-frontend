@@ -85,6 +85,7 @@ test('单章目录补出作品自身，章节请求沿用作品配置并支持�
   const single = await getAlbum(42, { ...options, appVersion: 'album', signal: controller.signal })
   const [entry] = single.getCatalog()
   assert.partialDeepStrictEqual(entry, { chapterId: '42', index: '1', title: '单章' })
+  assert.equal(new URL(entry.getCoverUrls()[0]).pathname, '/media/albums/42_3x4.jpg')
   assert.deepEqual(single.catalog, [])
   assert.equal((await entry.getChapter()).id, '42')
   controller.abort()
@@ -603,6 +604,36 @@ test('album.getCover() 按返回的作品 ID 直接加载封面，与正文图�
   const [page] = (await getChapter(43, options)).getPages()
   await page.getBlob()
   assert.equal(fetch.mock.calls.at(-1).arguments[0].hostname, images[1].url.hostname)
+})
+
+test('系列预览按目录生成各章封面地址，优先使用已成功的 CDN，不额外加载章节或图片', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ code: 200, data: { id: 43, series: [{ id: 42 }, { id: 43 }, { id: 47 }] } }),
+  )
+  const album = await getAlbum(43, options)
+  const original = album.catalog[0].getCoverUrls()
+  let attempts = 0
+  globalThis.Image = class {
+    set src(url) {
+      this.url = new URL(url)
+      queueMicrotask(() => (++attempts === 1 ? this.onerror() : this.onload()))
+    }
+  }
+  t.after(() => delete globalThis.Image)
+  const cover = await album.getCover()
+  const previews = album.catalog.map((entry) => entry.getCoverUrls())
+  assert.notEqual(new URL(original[0]).hostname, cover.url.hostname)
+  assert.deepEqual(
+    previews.map(([url]) => url),
+    [
+      `${cover.url.origin}/media/albums/42_3x4.jpg`,
+      `${cover.url.origin}/media/albums/43_3x4.jpg`,
+      `${cover.url.origin}/media/albums/47_3x4.jpg`,
+    ],
+  )
+  assert.deepEqual(new Set(previews[0]), new Set(original))
+  assert.equal(attempts, 2)
+  assert.equal(fetch.mock.callCount(), 1)
 })
 
 test('album.getCover(signal) 取消时移除图片地址并停止切换 CDN', async (t) => {

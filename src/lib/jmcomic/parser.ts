@@ -27,7 +27,7 @@ export function documentId(value: unknown): string {
   return id
 }
 
-function parseCatalogEntry(value: unknown): Omit<CatalogEntry, 'getChapter'> {
+function parseCatalogEntry(value: unknown): Omit<CatalogEntry, 'getChapter' | 'getCoverUrls'> {
   const raw = record(value)
   return { chapterId: documentId(raw.id), index: text(raw.sort), title: text(raw.name) }
 }

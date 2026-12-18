@@ -3,6 +3,13 @@ import type { RequestOptions } from './types.ts'
 type DomainGroup = 'api' | 'image'
 const lastSuccessfulDomain: Partial<Record<DomainGroup, string>> = {}
 
+export function orderedDomains(group: DomainGroup, domains: readonly string[]): readonly string[] {
+  const preferred = lastSuccessfulDomain[group]
+  return preferred && domains.indexOf(preferred) > 0
+    ? [preferred, ...domains.filter((domain) => domain !== preferred)]
+    : domains
+}
+
 export async function withDomains<T>(
   group: DomainGroup,
   domains: readonly string[],
@@ -10,13 +17,8 @@ export async function withDomains<T>(
   attempt: (domain: string, signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   if (!domains.length) throw new Error('JMComic 域名列表为空')
-  const preferred = lastSuccessfulDomain[group]
-  const ordered =
-    preferred && domains.indexOf(preferred) > 0
-      ? [preferred, ...domains.filter((domain) => domain !== preferred)]
-      : domains
   const errors: Error[] = []
-  for (const domain of ordered) {
+  for (const domain of orderedDomains(group, domains)) {
     signal?.throwIfAborted()
     const timeout = AbortSignal.timeout(timeoutMs)
     const current = signal ? AbortSignal.any([signal, timeout]) : timeout

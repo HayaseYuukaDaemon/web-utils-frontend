@@ -22,6 +22,7 @@ export async function showFirstPage(id: string, canvas?: HTMLCanvasElement) {
 
 - `album.getCover(signal?)` 按 `album.id` 加载 3:4 封面，返回已加载的 `HTMLImageElement`。可用 `container.replaceChildren(await album.getCover())` 直接展示。封面独立于章节加载，不需要重排。
 - `album.catalog` 保留上游目录顺序。单章作品的目录为空时，`album.getCatalog()` 会用作品 ID 补出一个条目，原目录保持为空。
+- `entry.getCoverUrls()` 按图片 CDN 优先级返回本章封面的候选地址，不发起请求。系列预览直接遍历 `album.catalog`，无需逐章调用 `getAlbum()`。示例见 [JMResolver.vue](../../views/JMResolver.vue)。
 - `entry.getChapter(options?)` 加载当前条目对应的章节，沿用 `getAlbum` 的配置，包括取消信号。传入新配置可逐项覆盖。已知章节 ID 时可直接调用 `getChapter(id)`。作品和章节都保留原始数据 `raw`。
 - `chapter.getPages()` 按原始顺序生成页面描述，索引从 0 开始，不下载图片。
 - `page.render(canvas?, options?)` 加载并重排图片，返回传入的画布，省略画布时自动创建。需要读取像素或导出时，使用 `page.render(canvas, { crossOrigin: 'anonymous' })`，并确保图片服务允许跨域读取。

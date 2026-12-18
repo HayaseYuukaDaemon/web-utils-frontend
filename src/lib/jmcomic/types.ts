@@ -16,6 +16,8 @@ export interface CatalogEntry {
   chapterId: string
   index: string
   title: string
+  /** 按 CDN 优先级返回本章封面地址，供图片组件懒加载，不发起请求。 */
+  getCoverUrls(): string[]
   /** 沿用 getAlbum 的请求配置，可按字段覆盖。 */
   getChapter(options?: ApiOptions): Promise<Chapter>
 }

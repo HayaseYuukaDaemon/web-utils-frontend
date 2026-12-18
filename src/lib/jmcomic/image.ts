@@ -1,6 +1,6 @@
 import { md5Hex } from './crypto.ts'
-import { withDomains } from './request.ts'
-import type { Album, Chapter, ImageOptions, Page } from './types.ts'
+import { orderedDomains, withDomains } from './request.ts'
+import type { Album, CatalogEntry, Chapter, ImageOptions, Page } from './types.ts'
 
 const imageDomains = [
   'cdn-msp.jmapiproxy1.cc',
@@ -57,8 +57,17 @@ function loadFromCDN<T>(
   )
 }
 
+function coverPath(id: string): string {
+  return `/media/albums/${id}_3x4.jpg`
+}
+
 export function getCover(this: Album, signal?: AbortSignal): Promise<HTMLImageElement> {
-  return loadFromCDN(`/media/albums/${this.id}_3x4.jpg`, { signal }, loadImage)
+  return loadFromCDN(coverPath(this.id), { signal }, loadImage)
+}
+
+export function getCoverUrls(this: CatalogEntry): string[] {
+  const path = coverPath(this.chapterId)
+  return orderedDomains('image', imageDomains).map((domain) => `https://${domain}${path}`)
 }
 
 function getBlob(this: Page, signal?: AbortSignal): Promise<Blob> {

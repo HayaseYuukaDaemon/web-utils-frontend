@@ -1,6 +1,6 @@
 import { APP_VERSION, IMAGE_SECRET, SCRAMBLE_SECRET, TOKEN_SECRET } from './constants.ts'
 import { decryptPayload, md5Hex } from './crypto.ts'
-import { getCover, resolvePage } from './image.ts'
+import { getCover, getCoverUrls, resolvePage } from './image.ts'
 import { documentId, parseAlbum, parseChapter, parseScrambleId, record } from './parser.ts'
 import { withDomains } from './request.ts'
 import type { Album, ApiOptions, CatalogEntry, Chapter } from './types.ts'
@@ -95,10 +95,12 @@ export async function getAlbum(id: string | number, options: ApiOptions = {}): P
   return {
     ...album,
     getCover,
-    catalog: album.catalog.map((entry) => ({ ...entry, getChapter: loadChapter })),
+    catalog: album.catalog.map((entry) => ({ ...entry, getCoverUrls, getChapter: loadChapter })),
     getCatalog(this: Album) {
       if (this.catalog.length) return this.catalog
-      return [{ chapterId: this.id, index: '1', title: this.name, getChapter: loadChapter }]
+      return [
+        { chapterId: this.id, index: '1', title: this.name, getCoverUrls, getChapter: loadChapter },
+      ]
     },
   }
 }
