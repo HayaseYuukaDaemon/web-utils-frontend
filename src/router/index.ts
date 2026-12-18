@@ -13,9 +13,9 @@ const router = createRouter({
       name: 'vault',
       component: () => import('../views/VaultView.vue')
     },{
-      path: '/auth',
-      name: 'auth',
-      component: () => import('../views/AuthView.vue')
+      path: '/config',
+      name: 'config',
+      component: () => import('../views/ConfigView.vue')
     },{
       path: '/picvote',
       name: 'picvote',

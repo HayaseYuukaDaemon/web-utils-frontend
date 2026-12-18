@@ -1,3 +1,4 @@
+import { fetchViaProxy, getReverseProxy } from '../reverse-proxy.ts'
 import { APP_VERSION, IMAGE_SECRET, SCRAMBLE_SECRET, TOKEN_SECRET } from './constants.ts'
 import { decryptPayload, md5Hex } from './crypto.ts'
 import { getCover, getCoverUrls, resolvePage } from './image.ts'
@@ -12,7 +13,6 @@ const apiDomains = [
   'www.cdngwc.club',
   'www.cdnutc.me',
 ]
-const templateProxy = 'https://reverse.speedtest.hayaseyuuka.date/'
 
 function request<T>(
   path: '/album' | '/chapter' | '/chapter_view_template',
@@ -55,18 +55,13 @@ function request<T>(
       signal.throwIfAborted()
       // 浏览器用 TypeError 同时表示 CORS 拦截和网络故障。仅模板直连失败时尝试反代。
       if (!template || !(cause instanceof TypeError)) throw cause
+      const proxy = getReverseProxy()
+      if (!proxy) throw cause
       if (!fallbackNotified) {
         fallbackNotified = true
         options.onFallback?.(path)
       }
-      response = await fetch(templateProxy, {
-        method: 'POST',
-        signal,
-        credentials: 'omit',
-        redirect: 'error',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: url.href, headers }),
-      })
+      response = await fetchViaProxy(proxy, url.href, headers, signal)
       if (!response.ok) throw new Error(`${path} 反代 HTTP ${response.status}`, { cause })
     }
     if (!response.ok) throw new Error(`${path} HTTP ${response.status}`)

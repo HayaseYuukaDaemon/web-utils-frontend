@@ -53,9 +53,9 @@ export async function openChapter(id: string) {
 
 ## 章节模板的跨域回退
 
-`getChapter()` 优先直连 `/chapter_view_template`。如果浏览器因 CORS 拦截而拒绝请求，库会将完整模板 URL（含章节 ID）和上游请求头 `token`、`tokenparam` 通过 JSON POST 发给 [反代 Worker](https://reverse.speedtest.hayaseyuuka.date/)。Worker 只允许白名单内的目标域名。反代可用时，读取模板无需配置 Header Editor。
+`getChapter()` 优先直连 `/chapter_view_template`。在 `/config` 中保存反向代理地址后，遇到 CORS 拦截时，库会将完整模板 URL（含章节 ID）和上游请求头 `token`、`tokenparam` 通过 JSON POST 发给该地址。请只填写可信的反代地址。地址留空时仅尝试直连，所有域名均失败后返回错误。
 
-浏览器也会把部分网络故障报告为 `TypeError`，因此这类直连失败同样会触发回退。每个域名最多尝试一次反代，与直连共用超时和取消信号。收到 HTTP 错误、解析失败或超时时仍按原有顺序换域名，主动取消会立即停止。作品、章节数据和图片请求均保持直连。
+浏览器也会把部分网络故障报告为 `TypeError`，因此配置反代后这类直连失败同样会触发回退。每个域名最多尝试一次反代，与直连共用超时和取消信号。收到 HTTP 错误、解析失败或超时时仍按原有顺序换域名，主动取消会立即停止。作品、章节数据和图片请求均保持直连。
 
 传入 `onFallback(endpoint)` 可以在首次尝试反代前收到通知，当前传入的路径为 `/chapter_view_template`。每次调用 `getChapter()` 最多通知一次，切换域名重试时不会重复通知。
 

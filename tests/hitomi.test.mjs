@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createThumbnailLoader, getGallery, getGalleryInfo } from '../src/lib/hitomi/index.ts'
 import { resolveImages } from '../src/lib/hitomi/routing.ts'
+import { mockReverseProxy } from './reverse-proxy.mjs'
 
 const hashes = ['f'.repeat(64), '0'.repeat(64)]
 const files = hashes.map((hash) => ({ hash }))
@@ -99,6 +100,7 @@ test('单独解析作品信息不请求 gg.js，进入阅览器时复用元数�
 })
 
 test('AVIF 封面和预览按 hash 末三位分目录，直连失败后共用一次回退', async (t) => {
+  const proxy = mockReverseProxy(t)
   const hash = '1'.repeat(61) + 'abc'
   const raw = { id: '42', artists: null, tags: null, files: [{ hash }, files[1]] }
   const direct = []
@@ -109,6 +111,7 @@ test('AVIF 封面和预览按 hash 末三位分目录，直连失败后共用一
       direct.push(url)
       throw new TypeError('Failed to fetch')
     }
+    assert.equal(url, proxy)
     const body = JSON.parse(init.body)
     assert.equal(body.headers.Referer, 'https://hitomi.la/')
     proxied.push(body.url)
@@ -175,7 +178,24 @@ test('默认按画廊顺序生成地址，直接从 CDN 加载图片', async (t)
   ])
 })
 
+test('未配置反代时保留图片直连错误，不提示回退或请求其他地址', async (t) => {
+  mockReverseProxy(t, null)
+  const failure = new TypeError('Failed to fetch')
+  const signal = new AbortController().signal
+  const onFallback = t.mock.fn()
+  const calls = []
+  mockGallery(t, (url, init) => {
+    calls.push(init.method ?? 'GET')
+    throw failure
+  })
+  const gallery = await getGallery('42', signal, onFallback)
+  await assert.rejects(gallery.loadPage(0, signal), (error) => error === failure)
+  assert.deepEqual(calls, ['GET'])
+  assert.equal(onFallback.mock.callCount(), 0)
+})
+
 test('直连被拒绝时提示一次并用 Worker 重试当前页，重新打开画廊后恢复直连', async (t) => {
+  const proxy = mockReverseProxy(t, '  https://custom.test/relay?mode=images  ')
   const direct = []
   const proxied = []
   const signal = new AbortController().signal
@@ -187,7 +207,7 @@ test('直连被拒绝时提示一次并用 Worker 重试当前页，重新打开
       if (direct.length === 1) throw new TypeError('Failed to fetch')
       return new Response('direct')
     }
-    assert.equal(url, 'https://reverse.speedtest.hayaseyuuka.date/')
+    assert.equal(url, proxy.trim())
     assert.equal(init.method, 'POST')
     assert.equal(init.redirect, 'error')
     assert.equal(onFallback.mock.callCount(), 1)
@@ -208,6 +228,7 @@ test('直连被拒绝时提示一次并用 Worker 重试当前页，重新打开
 })
 
 test('HTTP 错误和中途取消不会触发回退或改变后续页的直连状态', async (t) => {
+  mockReverseProxy(t)
   const controller = new AbortController()
   const signal = new AbortController().signal
   const onFallback = t.mock.fn()

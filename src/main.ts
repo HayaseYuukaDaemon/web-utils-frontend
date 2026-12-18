@@ -20,6 +20,8 @@ export function getAuthToken(){
     return localStorage.getItem('auth_token') || ''
 }
 
+export { getReverseProxy } from './lib/reverse-proxy'
+
 export async function authFetch(
     path: string,
     init: RequestInit = {},

@@ -9,6 +9,7 @@ import {
   splitKeywords,
 } from '../src/lib/hitomi/search-terms.ts'
 import { suggest } from '../src/lib/hitomi/suggest.ts'
+import { mockReverseProxy } from './reverse-proxy.mjs'
 
 const signal = new AbortController().signal
 
@@ -102,6 +103,7 @@ test('标签补全支持空内容和下划线，只接受当前属性的候选',
 })
 
 test('补全无匹配、跨域失败和异常响应静默返回空列表，不触发反代', async (t) => {
+  mockReverseProxy(t)
   const replies = [
     new Response(null, { status: 404 }),
     new TypeError('Failed to fetch'),
@@ -225,7 +227,23 @@ test('字段索引不存在按空集处理，其他 HTTP 错误不触发回退',
   )
 })
 
+test('反代地址只有空白时，搜索索引直连失败不发起反代请求', async (t) => {
+  mockReverseProxy(t, '   ')
+  const failure = new TypeError('Failed to fetch')
+  const onFallback = t.mock.fn()
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw failure
+  })
+  await assert.rejects(
+    searchIds('tag:example', { signal, onFallback }),
+    (error) => error === failure,
+  )
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(onFallback.mock.callCount(), 0)
+})
+
 test('关键词按 SHA-256 查找，共享版本和根节点，反代保留 64 位 Range 及 Referer', async (t) => {
+  const proxy = mockReverseProxy(t)
   const key = createHash('sha256').update('hello world').digest().readUInt32BE()
   const offset = 2 ** 32 + 345
   const ranges = []
@@ -240,7 +258,7 @@ test('关键词按 SHA-256 查找，共享版本和根节点，反代保留 64 �
       assert.equal(init.headers.Range, 'bytes=0-4095')
       throw new TypeError('Failed to fetch')
     }
-    assert.equal(url, 'https://reverse.speedtest.hayaseyuuka.date/')
+    assert.equal(url, proxy)
     const body = JSON.parse(init.body)
     assert.equal(body.headers.Referer, 'https://hitomi.la/')
     ranges.push(body.headers.Range)

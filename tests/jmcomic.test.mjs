@@ -4,6 +4,7 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { IMAGE_SECRET, SCRAMBLE_SECRET, TOKEN_SECRET } from '../src/lib/jmcomic/constants.ts'
 import * as jmcomic from '../src/lib/jmcomic/index.ts'
+import { mockReverseProxy } from './reverse-proxy.mjs'
 
 const { getAlbum, getChapter } = jmcomic
 const options = {
@@ -176,7 +177,28 @@ test('使用实际章节 ID 获取模板，缺少 scramble_id 时只重试模板
   assert.deepEqual(chapter.raw, raw)
 })
 
+test('未配置反代时，章节模板只尝试直连且不通知回退', async (t) => {
+  mockReverseProxy(t, '')
+  const onFallback = t.mock.fn()
+  const failure = new TypeError('Failed to fetch')
+  const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.pathname === '/chapter') return Response.json({ code: 200, data: {} })
+    throw failure
+  })
+  await assert.rejects(getChapter(42, { ...options, onFallback }), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.ok(error.errors.every(({ cause }) => cause === failure))
+    return true
+  })
+  assert.deepEqual(
+    fetch.mock.calls.map(({ arguments: [url] }) => url.pathname),
+    ['/chapter', '/chapter_view_template', '/chapter_view_template'],
+  )
+  assert.equal(onFallback.mock.callCount(), 0)
+})
+
 test('模板直连被拦截后，Worker 复用完整 URL、上游请求头和取消信号', async (t) => {
+  const address = mockReverseProxy(t)
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
     if (url.pathname === '/chapter') return Response.json({ code: 200, data: { id: 67 } })
     if (url.pathname === '/chapter_view_template') throw new TypeError('Failed to fetch')
@@ -188,7 +210,7 @@ test('模板直连被拦截后，Worker 复用完整 URL、上游请求头和取
   const [url, direct] = fetch.mock.calls[1].arguments
   const [worker, proxy] = fetch.mock.calls[2].arguments
   assert.equal(url.searchParams.get('id'), '67')
-  assert.equal(String(worker), 'https://reverse.speedtest.hayaseyuuka.date/')
+  assert.equal(String(worker), address)
   assert.equal(proxy.method, 'POST')
   assert.equal(proxy.credentials, 'omit')
   assert.equal(proxy.redirect, 'error')
@@ -198,6 +220,7 @@ test('模板直连被拦截后，Worker 复用完整 URL、上游请求头和取
 })
 
 test('onFallback 在第一次反代前通知，多域名重试去重，下一章独立通知', async (t) => {
+  mockReverseProxy(t)
   const events = []
   const api = {
     ...options,
@@ -224,6 +247,7 @@ test('onFallback 在第一次反代前通知，多域名重试去重，下一章
 })
 
 test('模板反代失败后直连下一域名，后续 API 请求优先使用成功域名', async (t) => {
+  mockReverseProxy(t)
   const api = { ...options, apiDomains: ['blocked.test', 'direct.test'] }
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -248,6 +272,7 @@ test('模板反代失败后直连下一域名，后续 API 请求优先使用成
 })
 
 test('模板直连收到 HTTP 错误或读取响应体失败时不反代', async (t) => {
+  mockReverseProxy(t)
   const onFallback = t.mock.fn()
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
     if (url.pathname === '/chapter') return Response.json({ code: 200, data: {} })
@@ -265,6 +290,7 @@ test('模板直连收到 HTTP 错误或读取响应体失败时不反代', async
 })
 
 test('模板直连取消时即使 fetch 抛出 TypeError 也不会请求 Worker', async (t) => {
+  mockReverseProxy(t)
   const controller = new AbortController()
   const onFallback = t.mock.fn()
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
