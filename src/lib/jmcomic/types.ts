@@ -63,6 +63,8 @@ export interface ApiOptions extends RequestOptions {
   scrambleSecret?: string
   appVersion?: string
   apiDomains?: readonly string[]
+  /** 首次尝试反代时通知接口路径，同一次请求切换域名不会重复通知。 */
+  onFallback?: (endpoint: string) => void
 }
 
 export interface ImageOptions extends RequestOptions {

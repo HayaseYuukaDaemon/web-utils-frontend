@@ -31,6 +31,7 @@ function request<T>(
   ) {
     throw new Error('JMComic API 参数不完整，请检查 ApiOptions')
   }
+  let fallbackNotified = false
   return withDomains('api', options.apiDomains ?? apiDomains, options, async (domain, signal) => {
     const timestamp = String(Math.floor(Date.now() / 1000))
     const url = new URL(path, `https://${domain}`)
@@ -54,6 +55,10 @@ function request<T>(
       signal.throwIfAborted()
       // 浏览器用 TypeError 同时表示 CORS 拦截和网络故障。仅模板直连失败时尝试反代。
       if (!template || !(cause instanceof TypeError)) throw cause
+      if (!fallbackNotified) {
+        fallbackNotified = true
+        options.onFallback?.(path)
+      }
       response = await fetch(templateProxy, {
         method: 'POST',
         signal,

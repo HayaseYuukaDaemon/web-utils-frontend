@@ -196,6 +196,32 @@ test('模板直连被拦截后，Worker 复用完整 URL、上游请求头和取
   assert.deepEqual(JSON.parse(proxy.body), { url: url.href, headers: direct.headers })
 })
 
+test('onFallback 在第一次反代前通知，多域名重试去重，下一章独立通知', async (t) => {
+  const events = []
+  const api = {
+    ...options,
+    apiDomains: ['first-fallback.test', 'second-fallback.test'],
+    onFallback: (endpoint) => events.push(endpoint),
+  }
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (init.method === 'POST') {
+      events.push('proxy')
+      const target = new URL(JSON.parse(init.body).url)
+      if (target.hostname === api.apiDomains[0]) return new Response(null, { status: 502 })
+      return new Response('var scramble_id = 98;')
+    }
+    if (url.pathname === '/chapter_view_template') throw new TypeError('Failed to fetch')
+    return Response.json({ code: 200, data: {} })
+  })
+
+  const album = await getAlbum(42, api)
+  await album.getCatalog()[0].getChapter()
+  assert.deepEqual(events, ['/chapter_view_template', 'proxy', 'proxy'])
+  events.length = 0
+  await getChapter(43, api)
+  assert.deepEqual(events, ['/chapter_view_template', 'proxy'])
+})
+
 test('模板反代失败后直连下一域名，后续 API 请求优先使用成功域名', async (t) => {
   const api = { ...options, apiDomains: ['blocked.test', 'direct.test'] }
   const calls = []
@@ -221,6 +247,7 @@ test('模板反代失败后直连下一域名，后续 API 请求优先使用成
 })
 
 test('模板直连收到 HTTP 错误或读取响应体失败时不反代', async (t) => {
+  const onFallback = t.mock.fn()
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
     if (url.pathname === '/chapter') return Response.json({ code: 200, data: {} })
     if (url.hostname === 'one.test') return new Response(null, { status: 503 })
@@ -231,21 +258,24 @@ test('模板直连收到 HTTP 错误或读取响应体失败时不反代', async
       },
     }
   })
-  await assert.rejects(getChapter(42, options), AggregateError)
+  await assert.rejects(getChapter(42, { ...options, onFallback }), AggregateError)
   assert.equal(fetch.mock.callCount(), 3)
+  assert.equal(onFallback.mock.callCount(), 0)
 })
 
 test('模板直连取消时即使 fetch 抛出 TypeError 也不会请求 Worker', async (t) => {
   const controller = new AbortController()
+  const onFallback = t.mock.fn()
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
     if (url.pathname === '/chapter') return Response.json({ code: 200, data: {} })
     controller.abort()
     throw new TypeError('Failed to fetch')
   })
-  await assert.rejects(getChapter(42, { ...options, signal: controller.signal }), {
+  await assert.rejects(getChapter(42, { ...options, signal: controller.signal, onFallback }), {
     name: 'AbortError',
   })
   assert.equal(fetch.mock.callCount(), 2)
+  assert.equal(onFallback.mock.callCount(), 0)
 })
 
 test('所有域名失败时保留各域名的 HTTP 或业务错误', async (t) => {

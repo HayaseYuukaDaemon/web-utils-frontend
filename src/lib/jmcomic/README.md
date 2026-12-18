@@ -56,6 +56,8 @@ export async function openChapter(id: string) {
 
 浏览器也会把部分网络故障报告为 `TypeError`，因此这类直连失败同样会触发回退。每个域名最多尝试一次反代，与直连共用超时和取消信号。收到 HTTP 错误、解析失败或超时时仍按原有顺序换域名，主动取消会立即停止。作品、章节数据和图片请求均保持直连。
 
+传入 `onFallback(endpoint)` 可以在首次尝试反代前收到通知，当前传入的路径为 `/chapter_view_template`。每次调用 `getChapter()` 最多通知一次，切换域名重试时不会重复通知。
+
 ## 请求配置
 
 - 库分别记住 API 和图片 CDN 最近成功的域名。作品、章节和章节模板共享 API 偏好，`album.getCover()`、`page.getBlob()` 和 `page.render()` 共享图片偏好。两者互不影响，刷新页面后重置。
