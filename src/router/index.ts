@@ -44,6 +44,10 @@ const router = createRouter({
       path: '/hitomi/viewer',
       name: 'hitomiviewer',
       component: () => import('../views/HitomiViewer.vue')
+    },{
+      path: '/dmb/viewer',
+      name: 'dmbviewer',
+      component: () => import('../views/DMBViewer.vue')
     }
   ],
 })
