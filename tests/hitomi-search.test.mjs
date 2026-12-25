@@ -158,24 +158,42 @@ test('空查询、纯排除、非法 OR 和已取消的检索不访问网络', a
   assert.equal(fetch.mock.callCount(), 0)
 })
 
+test('female 和 male 标签在索引文件名中保留冒号，下划线对应空格', async (t) => {
+  const files = new Map([
+    ['/n/tag/female:sole%20female-all.nozomi', words(5, 7, 9)],
+    ['/n/tag/male:sole%20male-all.nozomi', words(7)],
+  ])
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const data = files.get(new URL(url).pathname)
+    return data ? new Response(data) : new Response(null, { status: 404 })
+  })
+  const ids = await searchIds('female:sole_female', { signal })
+  assert.deepEqual([...ids], [9, 7, 5])
+  const filtered = await searchIds('female:sole_female -male:sole_male', { signal })
+  assert.deepEqual([...filtered], [9, 5])
+})
+
 test('普通 tag 使用独立的 nozomi 路径，与带性别的标签组合检索', async (t) => {
   const paths = []
   t.mock.method(globalThis, 'fetch', async (url) => {
     const path = new URL(url).pathname
     paths.push(path)
-    return new Response(path.includes('male-') ? words(7) : words(5, 7, 9))
+    return new Response(path.includes('/male:') ? words(7) : words(5, 7, 9))
   })
   const ids = await searchIds('tag:full_color -male:example', { signal })
   assert.deepEqual([...ids], [9, 5])
-  assert.deepEqual(paths.sort(), ['/tag/full%20color-all.nozomi', '/tag/male-example-all.nozomi'])
+  assert.deepEqual(paths.sort(), [
+    '/n/tag/full%20color-all.nozomi',
+    '/n/tag/male:example-all.nozomi',
+  ])
 })
 
 test('字段路径编码、词项去重、组内并集、组间交集、排除及降序', async (t) => {
   const files = new Map([
-    ['/artist/a%20b-all.nozomi', [4, 7, 4, 2]],
-    ['/group/c%23%3F-all.nozomi', [8, 11, 7, 1]],
-    ['/index-chinese.nozomi', [2, 9, 8, 11, 7, 4]],
-    ['/type/manga-all.nozomi', [1, 7, 8]],
+    ['/n/artist/a%20b-all.nozomi', [4, 7, 4, 2]],
+    ['/n/group/c%23%3F-all.nozomi', [8, 11, 7, 1]],
+    ['/n/index-chinese.nozomi', [2, 9, 8, 11, 7, 4]],
+    ['/n/type/manga-all.nozomi', [1, 7, 8]],
   ])
   const requests = []
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -216,10 +234,10 @@ test('字段索引不存在按空集处理，其他 HTTP 错误不触发回退',
   const result = await searchIds('female:a OR male:b OR character:c -series:test', { signal })
   assert.deepEqual([...result], [4294967295, 1])
   assert.deepEqual(paths.sort(), [
-    '/character/c-all.nozomi',
-    '/series/test-all.nozomi',
-    '/tag/female-a-all.nozomi',
-    '/tag/male-b-all.nozomi',
+    '/n/character/c-all.nozomi',
+    '/n/series/test-all.nozomi',
+    '/n/tag/female:a-all.nozomi',
+    '/n/tag/male:b-all.nozomi',
   ])
   await assert.rejects(
     searchIds('artist:error', { signal, onFallback: () => assert.fail() }),

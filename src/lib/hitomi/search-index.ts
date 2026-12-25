@@ -12,16 +12,17 @@ function nozomiPath(term: string) {
   switch (field) {
     case 'female':
     case 'male':
-      return `tag/${field}-${value}-all.nozomi`
+      // 这两类索引保留完整的 namespace:value，连字符只用于分隔语言后缀。
+      return `n/tag/${field}:${value}-all.nozomi`
     case 'language':
-      return `index-${value}.nozomi`
+      return `n/index-${value}.nozomi`
     case 'artist':
     case 'character':
     case 'series':
     case 'group':
     case 'type':
     case 'tag':
-      return `${field}/${value}-all.nozomi`
+      return `n/${field}/${value}-all.nozomi`
   }
 }
 
